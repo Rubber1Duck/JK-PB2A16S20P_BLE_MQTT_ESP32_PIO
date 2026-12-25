@@ -13,18 +13,23 @@ const uint8_t pos_of_Counter = 5; // position of FrameCounter in the message
 static int64_t currentRecordTimestamp = 0;
 
 // variables for charge/discharge / day calculation
-float Q_charged = 0;    // charge in As
-float Q_discharged = 0; // discharge in As
-float Q_charged_mAh = 0;
-float Q_discharged_mAh = 0;
+float_t Q_charged = 0;    // charge in As
+float_t Q_discharged = 0; // discharge in As
+float_t Q_charged_mAh = 0;
+float_t Q_discharged_mAh = 0;
 
-float Q_charged_mAh_old = 0;
-float Q_discharged_mAh_old = 0;
+float_t Q_charged_mAh_old = 0;
+float_t Q_discharged_mAh_old = 0;
 char Q_charged_mAh_str[32];
 char Q_discharged_mAh_str[32];
-float heating_power = 0;
-float heating_power_old = 0;
-char heating_power_str[32];
+
+float_t Q_heating = 0; // heating in As
+float_t Q_heating_mAh = 0; // heating in mAh
+float_t Q_heating_mAh_old = 0; // heating in mAh (old value)
+float_t heating_power = 0; // heating power in W
+float_t heating_power_old = 0; // heating power in W (old value)
+char heating_power_str[32]; // heating power as string
+char Q_heating_mAh_str[32]; // heating mAh as string
 
 uint32_t battery_power_calculated = 0;
 
@@ -425,25 +430,21 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
         return;
     }
     
+    // Copy the incoming message into the celldata structure for processing
+    memcpy(&celldata, message, message_length); // Kopiere 300 Bytes message in die Struktur
+
     // Calculate the time difference since the last data was received
     // and integrate the charge and discharge current over time to get the charged and discharged capacity
-    float deltaT = (start_time - lastDataReceivedTime) / 1000.0; // time in seconds
+    float_t deltaT = (start_time - lastDataReceivedTime) / 1000.0; // time in seconds
     lastDataReceivedTime = start_time;
-    // actual charge current
-    int32_t current_raw;
-    // get only the current value from the message
-    memcpy(&current_raw, (uint8_t *)message + 158, sizeof(int32_t)); // current is at byte offset 158
-    float_t current = current_raw * 0.001; // convert to A using the 0.001 multiplier from the documentation
+        
+    float_t batCurrent = celldata.BatCurrent * 0.001; // convert to A using the 0.001 multiplier from the documentation
+    float_t heatCurrent = celldata.HeatCurrent * 0.001; // convert to A using the 0.001 multiplier from the documentation
 
     // Integration of charge/discharge current
-    if (current > 0)
-    {
-        Q_charged += current * deltaT;
-    }
-    else
-    {
-        Q_discharged += (-current) * deltaT;
-    }
+    batCurrent > 0 ? (Q_charged += batCurrent * deltaT) : (Q_discharged += (-batCurrent) * deltaT);
+    // Integration of heating current
+    Q_heating += heatCurrent * deltaT;
         
     // If publish_delay is set and the time since the last publish is less than the delay, skip publishing
     if (publish_delay > 0 && (start_time - lastPublishTimeCellData) < (publish_delay * 1000)) return;
@@ -458,12 +459,13 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     // prepare charge and discharge in mAh with 3 decimal places
     Q_charged_mAh = Q_charged / 3.6;
     Q_discharged_mAh = Q_discharged / 3.6;
+    Q_heating_mAh = Q_heating / 3.6;
     dtostrf(Q_charged_mAh, 0, 3, Q_charged_mAh_str);
     dtostrf(Q_discharged_mAh, 0, 3, Q_discharged_mAh_str);
+    dtostrf(Q_heating_mAh, 0, 3, Q_heating_mAh_str);
         
-    memcpy(&celldata, message, message_length); // Kopiere 300 Bytes message in die Struktur
-    has_cell_data = true;
     celldata.prepareOutValues(); // Bereite die formatierten Strings für die Ausgabe vor
+    has_cell_data = true;
 
     ensureCellTopicCache(devicename);
     const char *base_data = cellTopicCache.base_data;
@@ -473,9 +475,16 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     char readcount_payload[16];
     snprintf(readcount_payload, sizeof(readcount_payload), "%u", celldata.FrameCounter);
     toMqttQueueWithSuffix(base_data, "readcount", readcount_payload);
+    
     // Publish charge and discharge in mAh with change detection with 3 decimal places
     publishIfChangedWithSuffix(Q_charged_mAh_old, Q_charged_mAh, Q_charged_mAh_str, base_data, "battery_charged_mAh");
     publishIfChangedWithSuffix(Q_discharged_mAh_old, Q_discharged_mAh, Q_discharged_mAh_str, base_data, "battery_discharged_mAh");
+    // Publish heating in mAh with change detection with 3 decimal places
+    publishIfChangedWithSuffix(Q_heating_mAh_old, Q_heating_mAh, Q_heating_mAh_str, base_data, "heat_Q_mAh");
+    // after publishing these values, reset all Values to zero. The next integration cycle will start fresh.
+    // These values are representing the the values vor the time range of "publish_delay" cycle. Building the sum must be done outside (e.g. in influx db or other storage) 
+    // Reset all integration values to zero for the next cycle
+    Q_charged = 0; Q_discharged = 0; Q_heating = 0; Q_charged_mAh = 0; Q_discharged_mAh = 0; Q_heating_mAh = 0;  Q_charged_mAh_old = 0; Q_discharged_mAh_old = 0; Q_heating_mAh_old = 0;
 
     if (debug_flg_full)
     {

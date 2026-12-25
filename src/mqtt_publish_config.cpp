@@ -186,6 +186,7 @@ const MqttPublishField CELL_FIELDS[] = {
     {"time_emergency", "Notfallzeit"},
     {"heat_current", "Heizstrom"},
     {"heat_power", "Heizleistung"},
+    {"heat_Q_mAh", "Heizung Ladung Q in mAh"},
     {"sys_run_ticks", "Systemlaufzeit-Ticks"},
     {"temperatures/temp_sensor3", "Temp-Sensor 3"},
     {"temperatures/temp_sensor4", "Temp-Sensor 4"},

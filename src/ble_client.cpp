@@ -276,7 +276,7 @@ void notifyCB(NimBLERemoteCharacteristic *pRemoteCharacteristic, uint8_t *pData,
             BleFrame frame;
             memcpy(frame.data, message.data(), message_length);
             frame.timestamp = frameTimestamp;
-            if (xQueueSend(bleQueue, &frame, 0) != pdTRUE) DEBUG_PRINTLN("Failed to send message to queue");
+            if (xQueueSend(bleQueue, &frame, 0) != pdTRUE) DEBUG_PRINTLN("Failed to send message to BLEqueue");
 #else
             parser(static_cast<void *>(message.data()), frameTimestamp);
 #endif
