@@ -457,9 +457,9 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     // publishing values from here on if either the publish delay has passed
 
     // prepare charge and discharge in mAh with 3 decimal places
-    Q_charged_mAh = Q_charged / 3.6; // convert mAs to mAh
-    Q_discharged_mAh = Q_discharged / 3.6; // convert mAs to mAh
-    Q_heating_mAh = Q_heating / 3.6; // convert mAs to mAh
+    Q_charged_mAh = Q_charged / 3600.0; // convert mAs to mAh
+    Q_discharged_mAh = Q_discharged / 3600.0; // convert mAs to mAh
+    Q_heating_mAh = Q_heating / 3600.0; // convert mAs to mAh
     dtostrf(Q_charged_mAh, 0, 3, Q_charged_mAh_str);
     dtostrf(Q_discharged_mAh, 0, 3, Q_discharged_mAh_str);
     dtostrf(Q_heating_mAh, 0, 3, Q_heating_mAh_str);
