@@ -435,16 +435,16 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
 
     // Calculate the time difference since the last data was received
     // and integrate the charge and discharge current over time to get the charged and discharged capacity
-    float_t deltaT = (start_time - lastDataReceivedTime) / 1000.0; // time in seconds
+    float_t deltaT = (float_t)(start_time - lastDataReceivedTime) / 1000.0; // time in seconds
     lastDataReceivedTime = start_time;
         
-    float_t batCurrent = celldata.BatCurrent * 0.001; // convert to A using the 0.001 multiplier from the documentation
-    float_t heatCurrent = celldata.HeatCurrent * 0.001; // convert to A using the 0.001 multiplier from the documentation
+    float_t batCurrent = (float_t)celldata.BatCurrent; // mA
+    float_t heatCurrent = (float_t)celldata.HeatCurrent; // mA
 
     // Integration of charge/discharge current
-    batCurrent > 0 ? (Q_charged += batCurrent * deltaT) : (Q_discharged += (-batCurrent) * deltaT);
+    batCurrent > 0 ? (Q_charged += batCurrent * deltaT) : (Q_discharged += (-batCurrent) * deltaT); //mAs (milliampere-seconds)
     // Integration of heating current
-    Q_heating += heatCurrent * deltaT;
+    Q_heating += heatCurrent * deltaT; // mAs (milliampere-seconds)
         
     // If publish_delay is set and the time since the last publish is less than the delay, skip publishing
     if (publish_delay > 0 && (start_time - lastPublishTimeCellData) < (publish_delay * 1000)) return;
@@ -457,9 +457,9 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     // publishing values from here on if either the publish delay has passed
 
     // prepare charge and discharge in mAh with 3 decimal places
-    Q_charged_mAh = Q_charged / 3.6;
-    Q_discharged_mAh = Q_discharged / 3.6;
-    Q_heating_mAh = Q_heating / 3.6;
+    Q_charged_mAh = Q_charged / 3.6; // convert mAs to mAh
+    Q_discharged_mAh = Q_discharged / 3.6; // convert mAs to mAh
+    Q_heating_mAh = Q_heating / 3.6; // convert mAs to mAh
     dtostrf(Q_charged_mAh, 0, 3, Q_charged_mAh_str);
     dtostrf(Q_discharged_mAh, 0, 3, Q_discharged_mAh_str);
     dtostrf(Q_heating_mAh, 0, 3, Q_heating_mAh_str);
