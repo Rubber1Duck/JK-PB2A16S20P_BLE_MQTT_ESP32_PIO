@@ -139,8 +139,6 @@ const MqttPublishField CONFIG_FIELDS[] = {
 
 const MqttPublishField CELL_FIELDS[] = {
     {"readcount", "Frame Counter"},
-    {"battery_charged_mAh", "Geladene Kapazität"},
-    {"battery_discharged_mAh", "Entladene Kapazität"},
     {"cells_used", "Verwendete Zellen"},
     {"cells/voltage/cell_avg_voltage", "Zellspannung Durchschnitt"},
     {"cells/voltage/cell_diff_voltage", "Zellspannungsdifferenz"},

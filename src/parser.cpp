@@ -12,32 +12,20 @@ const uint8_t pos_of_Counter = 5; // position of FrameCounter in the message
 // Timestamp (epoch milliseconds) of the currently processed frame, captured in notifyCB right after the full message was received (CRC OK)
 static int64_t currentRecordTimestamp = 0;
 
-// variables for charge/discharge / day calculation
-float_t Q_charged = 0;    // charge in As
-float_t Q_discharged = 0; // discharge in As
-float_t Q_charged_mAh = 0;
-float_t Q_discharged_mAh = 0;
-
-float_t Q_charged_mAh_old = 0;
-float_t Q_discharged_mAh_old = 0;
-char Q_charged_mAh_str[32];
-char Q_discharged_mAh_str[32];
-
+// variables for Q heating calculation
 float_t Q_heating = 0; // heating in As
 float_t Q_heating_mAh = 0; // heating in mAh
 float_t Q_heating_mAh_old = 0; // heating in mAh (old value)
+char Q_heating_mAh_str[32]; // heating mAh as string
+// variables for heating power calculation
 float_t heating_power = 0; // heating power in W
 float_t heating_power_old = 0; // heating power in W (old value)
 char heating_power_str[32]; // heating power as string
-char Q_heating_mAh_str[32]; // heating mAh as string
 
+// variables for battery power calculation (+/-)
 uint32_t battery_power_calculated = 0;
 
 uint8_t counter_last = 0;
-
-//std::random_device rd;  
-//std::mt19937 gen(rd());
-//std::uniform_int_distribution<int> distrib(0, 7000);
 
 constexpr uint32_t PARSER_PERF_LOG_INTERVAL_MS = 60000;
 uint32_t parserPerfLastLogMs = 0;
@@ -438,11 +426,8 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     float_t deltaT = (float_t)(start_time - lastDataReceivedTime) / 1000.0; // time in seconds
     lastDataReceivedTime = start_time;
         
-    float_t batCurrent = (float_t)celldata.BatCurrent; // mA
     float_t heatCurrent = (float_t)celldata.HeatCurrent; // mA
 
-    // Integration of charge/discharge current
-    batCurrent > 0 ? (Q_charged += batCurrent * deltaT) : (Q_discharged += (-batCurrent) * deltaT); //mAs (milliampere-seconds)
     // Integration of heating current
     Q_heating += heatCurrent * deltaT; // mAs (milliampere-seconds)
         
@@ -456,12 +441,8 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     
     // publishing values from here on if either the publish delay has passed
 
-    // prepare charge and discharge in mAh with 3 decimal places
-    Q_charged_mAh = Q_charged / 3600.0; // convert mAs to mAh
-    Q_discharged_mAh = Q_discharged / 3600.0; // convert mAs to mAh
+    // prepare heat_Q in mAh with 3 decimal places
     Q_heating_mAh = Q_heating / 3600.0; // convert mAs to mAh
-    dtostrf(Q_charged_mAh, 0, 3, Q_charged_mAh_str);
-    dtostrf(Q_discharged_mAh, 0, 3, Q_discharged_mAh_str);
     dtostrf(Q_heating_mAh, 0, 3, Q_heating_mAh_str);
         
     celldata.prepareOutValues(); // Bereite die formatierten Strings für die Ausgabe vor
@@ -476,15 +457,12 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     snprintf(readcount_payload, sizeof(readcount_payload), "%u", celldata.FrameCounter);
     toMqttQueueWithSuffix(base_data, "readcount", readcount_payload);
     
-    // Publish charge and discharge in mAh with change detection with 3 decimal places
-    publishIfChangedWithSuffix(Q_charged_mAh_old, Q_charged_mAh, Q_charged_mAh_str, base_data, "battery_charged_mAh");
-    publishIfChangedWithSuffix(Q_discharged_mAh_old, Q_discharged_mAh, Q_discharged_mAh_str, base_data, "battery_discharged_mAh");
     // Publish heating in mAh with change detection with 3 decimal places
     publishIfChangedWithSuffix(Q_heating_mAh_old, Q_heating_mAh, Q_heating_mAh_str, base_data, "heat_Q_mAh");
     // after publishing these values, reset all Values to zero. The next integration cycle will start fresh.
     // These values are representing the the values vor the time range of "publish_delay" cycle. Building the sum must be done outside (e.g. in influx db or other storage) 
     // Reset all integration values to zero for the next cycle
-    Q_charged = 0; Q_discharged = 0; Q_heating = 0; Q_charged_mAh = 0; Q_discharged_mAh = 0; Q_heating_mAh = 0;  Q_charged_mAh_old = 0; Q_discharged_mAh_old = 0; Q_heating_mAh_old = 0;
+    Q_heating = 0; Q_heating_mAh = 0;  Q_heating_mAh_old = 0;
 
     if (debug_flg_full)
     {
