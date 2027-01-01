@@ -21,6 +21,11 @@ char Q_heating_mAh_str[32]; // heating mAh as string
 float_t heating_power = 0; // heating power in W
 float_t heating_power_old = 0; // heating power in W (old value)
 char heating_power_str[32]; // heating power as string
+// variables for heating energy calculation (Wh)
+float_t heating_Energy = 0; // heating energy in Ws
+float_t heating_Energy_Wh = 0; // heating energy in Wh
+float_t heating_Energy_Wh_old = 0; // heating energy in Wh (old value)
+char heating_Energy_str[32]; // heating energy as string
 
 // variables for battery power calculation (+/-)
 uint32_t battery_power_calculated = 0;
@@ -420,16 +425,24 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     
     // Copy the incoming message into the celldata structure for processing
     memcpy(&celldata, message, message_length); // Kopiere 300 Bytes message in die Struktur
+    
 
     // Calculate the time difference since the last data was received
     // and integrate the charge and discharge current over time to get the charged and discharged capacity
     float_t deltaT = (float_t)(start_time - lastDataReceivedTime) / 1000.0; // time in seconds
     lastDataReceivedTime = start_time;
-        
-    float_t heatCurrent = (float_t)celldata.HeatCurrent; // mA
-
-    // Integration of heating current
-    Q_heating += heatCurrent * deltaT; // mAs (milliampere-seconds)
+    
+    // Integration of heating Q (charge) in mAs
+    Q_heating += (float_t)celldata.HeatCurrent * deltaT; // mAs (milliampere-seconds)
+    
+    // Integration of heating power in W (HeatCurrent is in mA and BatVol is in mV!)
+    // some bms report negative heating power, we only consider positive values !
+    celldata.HeatCurrent < 0 ? heating_power = (float)celldata.HeatCurrent * celldata.BatVol * -0.000001 :
+        heating_power = (float)celldata.HeatCurrent * celldata.BatVol * 0.000001; // HeatCurrent in mA, BatVol in mV, result in W
+    
+    // Integration of heating energy in Wh
+    heating_Energy += heating_power * deltaT; // W * s = Ws
+    
         
     // If publish_delay is set and the time since the last publish is less than the delay, skip publishing
     if (publish_delay > 0 && (start_time - lastPublishTimeCellData) < (publish_delay * 1000)) return;
@@ -439,12 +452,20 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     // Update the last publish time
     lastPublishTimeCellData = millis();
     
+    
+    
+    // *********************************************************************
     // publishing values from here on if either the publish delay has passed
+    // *********************************************************************
 
     // prepare heat_Q in mAh with 3 decimal places
     Q_heating_mAh = Q_heating / 3600.0; // convert mAs to mAh
     dtostrf(Q_heating_mAh, 0, 3, Q_heating_mAh_str);
-        
+    
+    // prepare heating energy in Wh with 3 decimal places
+    heating_Energy_Wh = heating_Energy / 3600.0; // convert Ws to Wh
+    dtostrf(heating_Energy, 0, 3, heating_Energy_str);
+
     celldata.prepareOutValues(); // Bereite die formatierten Strings für die Ausgabe vor
     has_cell_data = true;
 
@@ -460,9 +481,15 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     // Publish heating in mAh with change detection with 3 decimal places
     publishIfChangedWithSuffix(Q_heating_mAh_old, Q_heating_mAh, Q_heating_mAh_str, base_data, "heat_Q_mAh");
     // after publishing these values, reset all Values to zero. The next integration cycle will start fresh.
-    // These values are representing the the values vor the time range of "publish_delay" cycle. Building the sum must be done outside (e.g. in influx db or other storage) 
+    // These values are representing the integrated values for the time range of "publish_delay" cycle. Building the sum must be done outside (e.g. in influx db or other storage) 
     // Reset all integration values to zero for the next cycle
     Q_heating = 0; Q_heating_mAh = 0;  Q_heating_mAh_old = 0;
+    //Publish heating energy in Wh with change detection with 3 decimal places
+    publishIfChangedWithSuffix(heating_Energy_Wh_old, heating_Energy_Wh, heating_Energy_str, base_data, "heat_Energy_Wh");
+    // after publishing these values, reset all Values to zero. The next integration cycle will start fresh.
+    // These values are representing the integrated values for the time range of "publish_delay" cycle. Building the sum must be done outside (e.g. in influx db or other storage) 
+    // Reset all integration values to zero for the next cycle
+    heating_Energy = 0; heating_Energy_Wh = 0; heating_Energy_Wh_old = 0;
 
     if (debug_flg_full)
     {
@@ -638,14 +665,7 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     // Heating Current
     publishIfChangedWithSuffix(cdOld.HeatCurrent, celldata.HeatCurrent, celldata.HeatCurrent_fmt, base_data, "heat_current");
 
-    // calculate Heating Power (HeatCurrent is in mA and BatVol is in mV!)
-    // some bms report negative heating power, we only consider positive values !
-    celldata.HeatCurrent < 0 ? heating_power = (float)celldata.HeatCurrent * celldata.BatVol * -0.000001 :
-        heating_power = (float)celldata.HeatCurrent * celldata.BatVol * 0.000001; // HeatCurrent in mA, BatVol in mV, result in W
-    // debug calculation for heating power
-    // int zufallszahl = distrib(gen);
-    // DEBUG_PRINTF("Random HeatCurrent value: %d\n", zufallszahl);
-    //heating_power = zufallszahl * celldata.BatVol * 0.000001; // HeatCurrent in mA, BatVol in mV, result in W debug
+    // Heating Power
     snprintf(heating_power_str, sizeof(heating_power_str), "%.3f", heating_power);
     publishIfChangedWithSuffix(heating_power_old, heating_power, heating_power_str, base_data, "heat_power");
     heating_power_old = heating_power;
