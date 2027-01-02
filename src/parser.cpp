@@ -437,8 +437,8 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     
     // Integration of heating power in W (HeatCurrent is in mA and BatVol is in mV!)
     // some bms report negative heating power, we only consider positive values !
-    celldata.HeatCurrent < 0 ? heating_power = (float)celldata.HeatCurrent * celldata.BatVol * -0.000001 :
-        heating_power = (float)celldata.HeatCurrent * celldata.BatVol * 0.000001; // HeatCurrent in mA, BatVol in mV, result in W
+    celldata.HeatCurrent < 0 ? heating_power = (float_t)celldata.HeatCurrent * celldata.BatVol * -0.000001 :
+        heating_power = (float_t)celldata.HeatCurrent * celldata.BatVol * 0.000001; // HeatCurrent in mA, BatVol in mV, result in W
     
     // Integration of heating energy in Wh
     heating_Energy += heating_power * deltaT; // W * s = Ws
@@ -462,9 +462,9 @@ void readCellDataRecord(void *message, const char *devicename, int64_t timestamp
     Q_heating_mAh = Q_heating / 3600.0; // convert mAs to mAh
     dtostrf(Q_heating_mAh, 0, 3, Q_heating_mAh_str);
     
-    // prepare heating energy in Wh with 3 decimal places
+    // prepare heating energy in Wh with 6 decimal places
     heating_Energy_Wh = heating_Energy / 3600.0; // convert Ws to Wh
-    dtostrf(heating_Energy, 0, 3, heating_Energy_str);
+    dtostrf(heating_Energy_Wh, 0, 6, heating_Energy_str);
 
     celldata.prepareOutValues(); // Bereite die formatierten Strings für die Ausgabe vor
     has_cell_data = true;
